@@ -5,6 +5,11 @@ each, and the code is the authority on what it does.
 
 ## Layout
 
+- `src/source.ts`: the seeded random source. A case is a pure function of (seed, iteration).
+- `src/gen.ts`: the `Gen` contract (draw, shrink, mutate, contains, size) and `gen()`/`extend()`.
+- `src/gens.ts`: the built-in generators and combinators.
+- `src/check.ts`: `check`/`explore`, shrinking, replay, the regressions file, and the report.
+- `src/verify.ts`: checks a generator's hooks against each other; built-ins are tested with it.
 - `src/instrument.ts`: inserts a counter at every function entry and branch arm of one source file.
 - `src/coverage.ts`: the process-wide counters, `measure()` for one case, and `report()`.
 - `src/bun.ts`: the `bun test` preload that instruments files as they load.

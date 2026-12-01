@@ -1,10 +1,9 @@
-import fc from "fast-check";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
-import { instrument } from "../src/instrument.ts";
+import { check, gens, instrument } from "../src/index.ts";
 
 const PROGRAMS = [
   "function f(x, y) { if (x > y) return x; return y; }",
@@ -43,11 +42,13 @@ describe("instrument", () => {
     for (const program of PROGRAMS) {
       const original = await load(program);
       const instrumented = await load(instrument(program, "p.ts", 0).code);
-      fc.assert(
-        fc.property(fc.integer({ min: -9, max: 9 }), fc.integer({ min: -9, max: 9 }), (x, y) => {
+      await check(
+        `instrumenting keeps the result of ${program}`,
+        gens.tuple(gens.integer(-9, 9), gens.integer(-9, 9)),
+        ([x, y]) => {
           expect(instrumented(x, y)).toEqual(original(x, y));
-        }),
-        { numRuns: 200 },
+        },
+        { tests: 200, regressions: false },
       );
     }
   });

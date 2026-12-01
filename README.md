@@ -4,7 +4,45 @@ Property-based testing for TypeScript, built for coding agents. Agents write the
 shrinkers and mutators, and scree verifies them. Every failure replays exactly from its seed, and
 coverage measured per test case shows the agent where to aim the next generator.
 
-The work is in progress. The first part to land is coverage per test case under `bun test`.
+The work is in progress: the engine and per-case coverage under `bun test` have landed.
+
+## A property
+
+```ts
+import { check, gens } from "scree";
+
+await check("reversing twice is the identity", gens.array(gens.int(0, 100)), (xs) =>
+  Bun.deepEquals(xs.toReversed().toReversed(), xs),
+);
+```
+
+A failure throws a `ScreeFailure` whose message has everything needed to act on it (this one is
+`xs.every((x) => x < 50)`):
+
+```text
+scree: all below 50: FAILED, 1 distinct failure
+  returned false
+    counterexample: [ 50 ]
+    original:       [ 89, 34, 6 ] (size 3, iteration 3)
+    shrinking: 5 of 28 candidates accepted in 1 ms
+    reproduce: SCREE_REPLAY=2869127013:3
+  after 3 passing tests (0 discarded) in 7 ms, seed 2869127013
+  remembered in .scree/regressions/all-below-50.jsonl
+```
+
+- **Generators own their hooks.** A `Gen` draws, shrinks, mutates, says which values it could
+  produce (`contains`) and measures them (`size`). `verify(gen)` checks those hooks against each
+  other: every value in support, every shrink candidate in support and strictly smaller, mutants in
+  support. The built-ins are tested with it.
+- **Every failure replays.** A case is a pure function of `seed:iteration`, so
+  `SCREE_REPLAY=seed:iteration` regenerates it and the same shrink path, with no search. Failures go
+  to `.scree/regressions/<property>.jsonl` and run first next time, flagged when the generator has
+  changed since.
+- **Settings come from the code or the environment, and the environment wins**: `SCREE_TESTS`,
+  `SCREE_SEED`, `SCREE_MAX_SIZE`, `SCREE_MAX_SHRINKS`, `SCREE_FAILURES` (keep going until this many
+  distinct failures), `SCREE_BUDGET_MS`, `SCREE_REGRESSIONS` (a directory, or `off`).
+- **Failures are told apart by where they were thrown**, or by `signature("name")` inside the
+  property. `assume(condition)` discards a case.
 
 ## Coverage per case
 
