@@ -24,6 +24,7 @@ const SCHEMAS: ReadonlyArray<readonly [string, Schema.Top]> = [
   ["Boolean", Schema.Boolean],
   ["BigInt", Schema.BigInt],
   ["Date", Schema.Date],
+  ["Json", Schema.Json],
   ["Literals", Schema.Literals(["a", "b", 3])],
   [
     "bounded int",
@@ -82,6 +83,19 @@ describe("fromSchema", () => {
 
   it("stops a recursive schema from growing at size zero", () => {
     expect(fromSchema(List).draw(Source.of(1, 0), 0)).toBeNull();
+  });
+
+  it("repairs drawn values to satisfy a cross-field rule, and keeps the generator laws", async () => {
+    const Span = Schema.Struct({ from: Schema.Int, to: Schema.Int })
+      .check(Schema.makeFilter((span) => span.from === span.to || "from and to differ"))
+      .annotate({ identifier: "Span" });
+    const repaired = fromSchema(Schema.Array(Span), {
+      repairs: { Span: (span: { from: number; to: number }) => ({ ...span, to: span.from }) },
+    });
+    await verify(repaired, { tests: 200, maxSize: 20, seed: 4 });
+    expect(() => fromSchema(Span).draw(Source.of(1, 0), 5)).toThrow(
+      "scree: Span: no value in 100 draws passed its checks",
+    );
   });
 
   it("takes a generator from overrides by identifier", () => {

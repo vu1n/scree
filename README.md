@@ -82,6 +82,31 @@ await check("orders round-trip", fromSchema(Order, { overrides: { Sku: skus } })
 still replays from `seed:iteration`, and it shrinks the way fast-check does. An existing fast-check
 model can move to scree without rewriting its arbitraries.
 
+## scree check
+
+`scree check` verifies every generator and every Effect Schema that the modules in `scree.json`
+export. For each one it checks that drawn values, shrink candidates and mutants stay in support, and
+that shrinking ends.
+
+```json
+{ "modules": ["src/schemas.ts"], "overrides": "test/scree.ts", "tests": 50, "maxSize": 20 }
+```
+
+It exits 1 when a law breaks and 2 when scree can't draw for a subject; `--json` prints one outcome
+per subject. A schema whose filter relates two fields, such as outcomes listed in item order, is
+rarely satisfied by drawing each field on its own. The `overrides` module default-exports
+`fromSchema`'s options, where `repairs` maps the schema's identifier to a function that fixes a
+drawn value:
+
+```ts
+export default {
+  repairs: { Span: (span) => ({ ...span, to: span.from }) },
+} satisfies SchemaOptions;
+```
+
+A repair runs on every draw, mutant and shrink candidate, and a candidate it makes no smaller is
+dropped.
+
 ## Coverage per case
 
 Preload scree and name the files to instrument with a regular expression over their absolute paths:
