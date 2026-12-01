@@ -5,11 +5,15 @@ import { maze } from "./maze.ts";
 
 const paths = gens.string(gens.elements(..."abcdefghmnze"), { max: 8 });
 
-it("walks the maze with coverage off, then on", async () => {
+it("walks the maze with coverage off, then on, then on again from another seed", async () => {
   const results = [];
-  for (const coverage of [false, true]) {
+  for (const [coverage, seed] of [
+    [false, 1],
+    [true, 1],
+    [true, 3],
+  ] as const) {
     const report = await explore("maze", paths, (path) => maze(path) < 4, {
-      seed: 1,
+      seed,
       tests: 3000,
       regressions: false,
       coverage,

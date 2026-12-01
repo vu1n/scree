@@ -193,7 +193,10 @@ export function array<A>(item: Gen<A>, length: Length = {}): Gen<Array<A>> {
       const i = n === 0 ? 0 : source.int(0, n - 1);
       const choice = source.int(0, 3);
       if (choice === 0 && n > min) return spliced(values, i, 1);
-      if (choice === 1 && n < max) return spliced(values, i, 0, item.draw(source, size));
+      // An insertion can land after the last element too, so a value can grow at its end.
+      if (choice === 1 && n < max) {
+        return spliced(values, source.int(0, n), 0, item.draw(source, size));
+      }
       if (n === 0) return values;
       if (choice === 2) return replaced(values, i, item.draw(source, size));
       return replaced(values, i, item.mutate(values[i] as A, source, size));

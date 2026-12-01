@@ -74,6 +74,15 @@ describe("built-in generators", () => {
     expect(candidates).toContainEqual([0, 6]);
   });
 
+  it("mutate an array by inserting anywhere, after the last element too", () => {
+    const grown = Array.from({ length: 200 }, (_, i) =>
+      gens.array(gens.int(7, 7)).mutate([1, 2], Source.of(1, i), 10),
+    ).filter((values) => values.length === 3);
+    expect(grown).toContainEqual([7, 1, 2]);
+    expect(grown).toContainEqual([1, 7, 2]);
+    expect(grown).toContainEqual([1, 2, 7]);
+  });
+
   it("refuse arguments they cannot honour", () => {
     expect(() => gens.int(2, 1)).toThrow("scree: int needs safe integers");
     expect(() => gens.array(gens.bool, { min: 3, max: 2 })).toThrow("scree: array needs");
