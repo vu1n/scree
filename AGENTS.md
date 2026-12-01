@@ -29,6 +29,9 @@ each, and the code is the authority on what it does.
 - `src/vite.ts` (`scree/vite`): a Vite plugin that instruments in Vite's process; each module
   registers its own sites in the vitest worker that runs it.
 - `src/index.ts`: the public entrypoint. Anything not exported there is internal.
+- `scripts/build.ts` (`bun run build`): the npm package in `dist/`, JavaScript and declarations with
+  a package.json of their own; `npm pack ./dist` makes what a user installs. The root package.json
+  keeps pointing at `src/` for bun and git installs.
 - `test/`: what `bun test` runs. `fixtures/`: code that tests load in a child process under the
   preload, so it is never run directly.
 
