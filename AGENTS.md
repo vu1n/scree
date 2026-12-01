@@ -1,0 +1,21 @@
+# Agent notes
+
+scree is property-based testing for TypeScript, built for coding agents. It lands in phases, one PR
+each, and the code is the authority on what it does.
+
+## Layout
+
+- `src/instrument.ts`: inserts a counter at every function entry and branch arm of one source file.
+- `src/coverage.ts`: the process-wide counters, `measure()` for one case, and `report()`.
+- `src/bun.ts`: the `bun test` preload that instruments files as they load.
+- `src/index.ts`: the public entrypoint. Anything not exported there is internal.
+- `test/`: what `bun test` runs. `fixtures/`: code that tests load in a child process under the
+  preload, so it is never run directly.
+
+## Working here
+
+- Toolchain: `export PATH="$(scripts/setup-bun.sh):$PATH"`, then `bun install --frozen-lockfile`.
+  `bun run check` is the gate CI runs (format, lint, typecheck, test).
+- A rule the code must keep is a one-line comment where the code applies it. No comments that
+  restate the code, and none in tests.
+- Fail loud: errors start with `scree:` and name the file, setting or value at fault.
