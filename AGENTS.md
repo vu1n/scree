@@ -19,7 +19,8 @@ each, and the code is the authority on what it does.
 - `src/cli.ts`: `scree check`, which runs `verify` on every generator and Effect Schema that the
   modules named in `scree.json` export.
 - `src/instrument.ts`: inserts a counter at every function entry and branch arm of one source file.
-- `src/coverage.ts`: the process-wide counters, `measure()` for one case, and `report()`.
+- `src/coverage.ts`: the process-wide counters, `measure()` for one case, `report()` and `html()`.
+- `src/html.ts`: renders coverage as one static page of the instrumented sources.
 - `src/bun.ts`: the `bun test` preload that instruments files as they load.
 - `src/index.ts`: the public entrypoint. Anything not exported there is internal.
 - `test/`: what `bun test` runs. `fixtures/`: code that tests load in a child process under the

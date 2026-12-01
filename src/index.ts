@@ -14,6 +14,7 @@ export {
 } from "./check.ts";
 export {
   active,
+  html,
   measure,
   report,
   site,

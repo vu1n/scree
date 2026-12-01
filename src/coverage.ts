@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+
+import { renderCoverage } from "./html.ts";
 import { instrument, type Site } from "./instrument.ts";
 
 const CAPACITY = 1 << 20;
@@ -75,3 +78,13 @@ export function report(): Report {
 }
 
 export const site = (index: number): Site | undefined => state.sites[index];
+
+// The run's coverage as one static HTML page of the instrumented sources.
+export function html(): string {
+  report();
+  const { reached, sites } = state;
+  return renderCoverage(
+    sites.map((one, i) => ({ ...one, reached: reached[i] === 1 })),
+    (file) => readFileSync(file, "utf8"),
+  );
+}
