@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { ScreeFailure, show } from "./check.ts";
 import type { Report } from "./coverage.ts";
@@ -327,7 +327,11 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? `${error.name}: ${error.message}` : String(error);
 }
 
-if (import.meta.main) {
+// Run as the scree command, not imported: by bun from src/, or by node from the built package.
+if (
+  process.argv[1] !== undefined &&
+  realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
   main(process.argv.slice(2)).then(
     (code) => process.exit(code),
     (error: unknown) => {

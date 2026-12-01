@@ -20,6 +20,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "build": "bun scripts/build.ts",
     "check": "bun run format:check && bun run lint && bun run typecheck && bun run test",
     "format": "bun fmt --no-script",
     "format:check": "bun fmt --no-script --check",
