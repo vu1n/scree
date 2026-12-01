@@ -65,9 +65,10 @@ search on, it reaches 10 by case 1236.
 
 `scree/effect` derives a generator from an Effect Schema. Its support predicate is `Schema.is`, so
 drawn values, shrink candidates and mutants all pass the schema, checks included. `minLength`,
-`maxLength`, `isInt`, `isBetween` and similar checks bound what is drawn. A check scree can't draw
-for, such as a pattern, fails loudly with the schema's identifier; give that identifier a generator
-in `overrides`. `effectProperty` turns a property written as an Effect into one scree runs.
+`maxLength`, `isInt`, `isBetween` and similar checks bound what is drawn, and `isPattern` draws from
+the pattern's structure (`gens.regex`). A check scree can't draw for fails loudly with the schema's
+identifier; give that identifier a generator in `overrides`. `effectProperty` turns a property
+written as an Effect into one scree runs.
 
 ```ts
 import { fromSchema, effectProperty } from "scree/effect";

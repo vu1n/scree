@@ -30,6 +30,14 @@ const SCHEMAS: ReadonlyArray<readonly [string, Schema.Top]> = [
     Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 5 })),
   ],
   ["short string", Schema.String.check(Schema.isMinLength(2), Schema.isMaxLength(4))],
+  [
+    "two patterns and a length",
+    Schema.String.check(
+      Schema.isPattern(/^[a-z0-9][a-z0-9_-]{0,31}$/u),
+      Schema.isPattern(/[0-9]/u),
+      Schema.isMaxLength(8),
+    ),
+  ],
   ["NonEmptyArray", Schema.NonEmptyArray(Schema.String)],
   ["Tuple", Schema.Tuple([Schema.String, Schema.Number])],
   ["Record", Schema.Record(Schema.String, Schema.Number)],
@@ -87,11 +95,13 @@ describe("fromSchema", () => {
   });
 
   it("says which schema it cannot draw for", () => {
-    const pattern = fromSchema(
-      Schema.String.check(Schema.isPattern(/^room_[a-z]{3}$/)).annotate({ identifier: "RoomId" }),
+    const narrow = fromSchema(
+      Schema.String.check(Schema.isPattern(/^[a-z]{3}$/), Schema.isMinLength(4)).annotate({
+        identifier: "Short",
+      }),
     );
-    expect(() => pattern.draw(Source.of(1, 0), 5)).toThrow(
-      "scree: RoomId: no value in 100 draws passed its checks",
+    expect(() => narrow.draw(Source.of(1, 0), 5)).toThrow(
+      "scree: Short: no value in 100 draws passed its checks",
     );
     expect(() => fromSchema(Schema.Never).draw(Source.of(1, 0), 5)).toThrow(
       "scree: <root>: Never has no values",

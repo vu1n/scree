@@ -9,6 +9,7 @@ each, and the code is the authority on what it does.
   iterations.
 - `src/gen.ts`: the `Gen` contract (draw, shrink, mutate, contains, size) and `gen()`/`extend()`.
 - `src/gens.ts`: the built-in generators and combinators.
+- `src/regex.ts`: `gens.regex`, strings drawn from a RegExp's structure.
 - `src/check.ts`: `check`/`explore`, search (`target` and the mutant pool), shrinking, replay, the
   regressions file, and the report.
 - `src/effect.ts` (`scree/effect`): generators from Effect Schemas, and properties written as

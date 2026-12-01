@@ -66,7 +66,11 @@ function checksOf(ast: SchemaAST.AST): { constraint: Constraint; filtered: boole
   let filtered = false;
   const visit = (check: SchemaAST.Check<unknown>): void => {
     const next = check.annotations?.arbitraryConstraint as Constraint | undefined;
-    if (next !== undefined) constraint = { ...constraint, ...next };
+    if (next !== undefined) {
+      // Only the first pattern shapes the draw, so a later one must not replace it.
+      const patterns = constraint.patterns ?? next.patterns;
+      constraint = { ...constraint, ...next, ...(patterns === undefined ? {} : { patterns }) };
+    }
     if (check._tag === "Filter") filtered = true;
     else for (const inner of check.checks) visit(inner);
   };
@@ -126,8 +130,13 @@ function node(
       return gens.bool;
     case "Enum":
       return gens.elements(...ast.enums.map(([, value]) => value));
-    case "String":
-      return gens.string(gens.ascii, lengthOf(constraint));
+    case "String": {
+      // The first pattern shapes the draw; the schema's own check enforces the rest, and lengths.
+      const pattern = constraint.patterns?.[0];
+      return pattern === undefined
+        ? gens.string(gens.ascii, lengthOf(constraint))
+        : gens.regex(new RegExp(pattern.source, pattern.flags));
+    }
     case "Number":
       return number(constraint);
     case "BigInt":
