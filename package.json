@@ -5,6 +5,9 @@
   "description": "Property-based testing for TypeScript, built for coding agents",
   "license": "MIT OR Apache-2.0",
   "type": "module",
+  "bin": {
+    "scree": "./src/cli.ts"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./bun": "./src/bun.ts",
