@@ -12,7 +12,9 @@
     ".": "./src/index.ts",
     "./bun": "./src/bun.ts",
     "./effect": "./src/effect.ts",
-    "./fast-check": "./src/fast-check.ts"
+    "./fast-check": "./src/fast-check.ts",
+    "./node": "./src/node.ts",
+    "./vite": "./src/vite.ts"
   },
   "engines": {
     "node": ">=24"

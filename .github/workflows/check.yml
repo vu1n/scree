@@ -17,6 +17,10 @@ jobs:
     steps:
       # v6.0.3 or later: earlier releases start a SHA-1 repository and can't fetch this SHA-256 one.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # test/hosts.test.ts runs the Node host; the runner's default Node predates module.registerHooks.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
       - run: scripts/setup-bun.sh
       - run: bun install --frozen-lockfile
       - run: bun run check

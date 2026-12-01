@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 
 import { renderCoverage } from "./html.ts";
-import { instrument, type Site } from "./instrument.ts";
+import { CAPACITY, instrument, type Site } from "./instrument.ts";
 
-const CAPACITY = 1 << 20;
-
+// `sites` has holes where another process instrumented a module this one never ran.
 interface State {
   readonly counters: Uint32Array;
   readonly reached: Uint8Array;
-  readonly sites: Array<Site>;
+  readonly sites: Array<Site | undefined>;
+  // Set when code a host instrumented first runs in this process, wherever it was instrumented.
+  hosted?: boolean;
 }
 
 declare global {
@@ -27,16 +28,16 @@ const state: State = globalThis.__screeState;
 globalThis.__scree = state.counters;
 
 export function instrumentFile(file: string, source: string): string {
-  const { code, sites } = instrument(source, file, state.sites.length);
+  const { code, sites } = instrument(source, file, state.sites.length, true);
   if (state.sites.length + sites.length > CAPACITY)
     throw new Error(`scree: more than ${CAPACITY} sites; ${file} would overflow the counters`);
   state.sites.push(...sites);
   return code;
 }
 
-export const active = (): boolean => state.sites.length > 0;
+export const active = (): boolean => state.hosted === true;
 
-export const sites = (): number => state.sites.length;
+export const sites = (): number => state.sites.filter((one) => one !== undefined).length;
 
 export interface Case<A> {
   readonly value: A;
@@ -68,13 +69,17 @@ export interface Report {
 export function report(): Report {
   const { counters, reached, sites } = state;
   const unreached: Array<Site> = [];
+  let known = 0;
   let count = 0;
   for (let i = 0; i < sites.length; i++) {
+    const one = sites[i];
+    if (one === undefined) continue;
+    known++;
     if (counters[i] !== 0) reached[i] = 1;
     if (reached[i] === 1) count++;
-    else unreached.push(sites[i]!);
+    else unreached.push(one);
   }
-  return { sites: sites.length, reached: count, unreached };
+  return { sites: known, reached: count, unreached };
 }
 
 export const site = (index: number): Site | undefined => state.sites[index];
@@ -84,7 +89,7 @@ export function html(): string {
   report();
   const { reached, sites } = state;
   return renderCoverage(
-    sites.map((one, i) => ({ ...one, reached: reached[i] === 1 })),
+    sites.flatMap((one, i) => (one === undefined ? [] : [{ ...one, reached: reached[i] === 1 }])),
     (file) => readFileSync(file, "utf8"),
   );
 }
