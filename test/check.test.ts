@@ -30,7 +30,7 @@ describe("check", () => {
       numbers,
       (xs) => {
         const sum = (ys: ReadonlyArray<number>) => ys.reduce((a, b) => a + b, 0);
-        return sum(xs) === sum(xs.toReversed());
+        return sum(xs) === sum([...xs].reverse());
       },
       quiet,
     );
@@ -125,7 +125,9 @@ describe("check", () => {
       },
       { ...quiet, failures: 2, tests: 2000 },
     );
-    const [seven, big] = report.failures.toSorted((a, b) => a.signature.localeCompare(b.signature));
+    const [seven, big] = [...report.failures].sort((a, b) =>
+      a.signature.localeCompare(b.signature),
+    );
     expect(seven!.signature).toMatch(/^RangeError at test\/check\.test\.ts:\d+$/);
     expect(seven!.counterexample % 7).toBe(3);
     expect(big).toMatchObject({ signature: "too big", counterexample: 901 });
