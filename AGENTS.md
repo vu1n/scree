@@ -5,10 +5,12 @@ each, and the code is the authority on what it does.
 
 ## Layout
 
-- `src/source.ts`: the seeded random source. A case is a pure function of (seed, iteration).
+- `src/source.ts`: the seeded random source. A case is a pure function of its seed and lineage of
+  iterations.
 - `src/gen.ts`: the `Gen` contract (draw, shrink, mutate, contains, size) and `gen()`/`extend()`.
 - `src/gens.ts`: the built-in generators and combinators.
-- `src/check.ts`: `check`/`explore`, shrinking, replay, the regressions file, and the report.
+- `src/check.ts`: `check`/`explore`, search (`target` and the mutant pool), shrinking, replay, the
+  regressions file, and the report.
 - `src/effect.ts` (`scree/effect`): generators from Effect Schemas, and properties written as
   Effects.
 - `src/fast-check.ts` (`scree/fast-check`): a fast-check arbitrary as a scree generator.
