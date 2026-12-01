@@ -1,0 +1,20 @@
+[fmt]
+printWidth = 100
+proseWrap = "always"
+singleQuote = false
+trailingComma = "all"
+
+[lint.rules]
+# The rule ignores unused names starting with _ by default, and bun lint drops rule options set in
+# .oxlintrc.json, so they're set here: patterns no name matches keep eslint's check of every name.
+"no-unused-vars" = [
+  "error",
+  { varsIgnorePattern = "^$", argsIgnorePattern = "^$", caughtErrorsIgnorePattern = "^$", destructuredArrayIgnorePattern = "^$" },
+]
+
+[test]
+root = "test"
+
+[install]
+# A release must be a day old before it installs.
+minimumReleaseAge = 86400
