@@ -15,12 +15,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The repository uses SHA-256 object names, which actions/checkout can't fetch: it starts a
-      # SHA-1 repository. Fetching the ref into a SHA-256 one works, and a public repo needs no token.
-      - run: |
-          git init -q --object-format=sha256 .
-          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_REF"
-          git checkout -q FETCH_HEAD
+      # v6.0.3 or later: earlier releases start a SHA-1 repository and can't fetch this SHA-256 one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: scripts/setup-bun.sh
       - run: bun install --frozen-lockfile
       - run: bun run check
