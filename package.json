@@ -7,7 +7,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./bun": "./src/bun.ts"
+    "./bun": "./src/bun.ts",
+    "./effect": "./src/effect.ts",
+    "./fast-check": "./src/fast-check.ts"
   },
   "engines": {
     "node": ">=24"
@@ -24,10 +26,24 @@
     "magic-string": "1.4.5",
     "oxc-parser": "0.160.0"
   },
+  "peerDependencies": {
+    "effect": "^4.1.2",
+    "fast-check": "^4.10.2"
+  },
+  "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    },
+    "fast-check": {
+      "optional": true
+    }
+  },
   "devDependencies": {
     "@types/node": "26.1.1",
     "bun": "1.4.4-canary.20261113.1",
     "bun-types": "1.4.4-canary.20261113T141031",
+    "effect": "4.1.2",
+    "fast-check": "4.10.2",
     "typescript": "7.0.2"
   },
   "trustedDependencies": [

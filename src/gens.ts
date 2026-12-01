@@ -42,6 +42,42 @@ export function edges(lo: number, hi: number): Gen<number> {
 export const integer = (lo: number, hi: number): Gen<number> =>
   frequency([4, int(lo, hi)], [1, edges(lo, hi)]);
 
+// Finite numbers in [lo, hi], uniform with one draw in five at 0 or an end. A value shrinks toward
+// the point of the range nearest zero, first to a whole number.
+export function float(lo: number, hi: number): Gen<number> {
+  if (!Number.isFinite(lo) || !Number.isFinite(hi) || lo > hi) {
+    throw new RangeError(`scree: float needs finite lo <= hi, got ${lo}, ${hi}`);
+  }
+  const target = Math.min(hi, Math.max(lo, 0));
+  const contains = (value: unknown): value is number =>
+    typeof value === "number" && Number.isFinite(value) && value >= lo && value <= hi;
+  const ends = [target, lo, hi];
+  return gen({
+    name: `float(${lo}, ${hi})`,
+    draw: (source) => (source.bool(0.2) ? source.pick(ends) : lo + source.float() * (hi - lo)),
+    *shrink(value) {
+      if (value === target) return;
+      yield target;
+      const whole = Math.trunc(value);
+      if (
+        whole !== value &&
+        contains(whole) &&
+        Math.abs(whole - target) < Math.abs(value - target)
+      ) {
+        yield whole;
+      }
+      for (let step = (value - target) / 2, i = 0; i < 16 && step !== 0; step /= 2, i++) {
+        const next = value - step;
+        if (next !== value && next !== target && contains(next)) yield next;
+      }
+    },
+    mutate: (value, source) =>
+      Math.min(hi, Math.max(lo, value + (source.float() - 0.5) * (Math.abs(value) + 1))),
+    contains,
+    size: (value) => Math.abs(value - target),
+  });
+}
+
 export const bool: Gen<boolean> = gen({
   name: "bool",
   draw: (source) => source.bool(),

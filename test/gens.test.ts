@@ -17,6 +17,8 @@ const BUILT_INS: ReadonlyArray<Gen<unknown>> = [
   gens.int(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
   gens.edges(-128, 127),
   gens.integer(0, 255),
+  gens.float(-1, 1),
+  gens.float(2.5, 1e9),
   gens.bool,
   gens.constant("x"),
   gens.elements("a", "b", "c"),

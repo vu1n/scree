@@ -9,6 +9,9 @@ each, and the code is the authority on what it does.
 - `src/gen.ts`: the `Gen` contract (draw, shrink, mutate, contains, size) and `gen()`/`extend()`.
 - `src/gens.ts`: the built-in generators and combinators.
 - `src/check.ts`: `check`/`explore`, shrinking, replay, the regressions file, and the report.
+- `src/effect.ts` (`scree/effect`): generators from Effect Schemas, and properties written as
+  Effects.
+- `src/fast-check.ts` (`scree/fast-check`): a fast-check arbitrary as a scree generator.
 - `src/verify.ts`: checks a generator's hooks against each other; built-ins are tested with it.
 - `src/instrument.ts`: inserts a counter at every function entry and branch arm of one source file.
 - `src/coverage.ts`: the process-wide counters, `measure()` for one case, and `report()`.

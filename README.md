@@ -44,6 +44,26 @@ scree: all below 50: FAILED, 1 distinct failure
 - **Failures are told apart by where they were thrown**, or by `signature("name")` inside the
   property. `assume(condition)` discards a case.
 
+## Effect and fast-check
+
+`scree/effect` derives a generator from an Effect Schema. Its support predicate is `Schema.is`, so
+drawn values, shrink candidates and mutants all pass the schema, checks included. `minLength`,
+`maxLength`, `isInt`, `isBetween` and similar checks bound what is drawn. A check scree can't draw
+for, such as a pattern, fails loudly with the schema's identifier; give that identifier a generator
+in `overrides`. `effectProperty` turns a property written as an Effect into one scree runs.
+
+```ts
+import { fromSchema, effectProperty } from "scree/effect";
+
+await check("orders round-trip", fromSchema(Order, { overrides: { Sku: skus } }), (order) =>
+  Bun.deepEquals(decode(encode(order)), order),
+);
+```
+
+`scree/fast-check` wraps a fast-check arbitrary. It draws from scree's seeded source, so a case
+still replays from `seed:iteration`, and it shrinks the way fast-check does. An existing fast-check
+model can move to scree without rewriting its arbitraries.
+
 ## Coverage per case
 
 Preload scree and name the files to instrument with a regular expression over their absolute paths:

@@ -20,6 +20,16 @@ export class Source {
     return new Source(splitmix32((key + Math.imul(iteration, 0x9e3779b9)) >>> 0));
   }
 
+  // An independent copy at the same point in the sequence.
+  clone(): Source {
+    const state = [this.#s0, this.#s1, this.#s2, this.#s3];
+    return new Source(() => state.shift()!);
+  }
+
+  state(): ReadonlyArray<number> {
+    return [this.#s0, this.#s1, this.#s2, this.#s3];
+  }
+
   // xoshiro128**
   u32(): number {
     const result = Math.imul(rotl(Math.imul(this.#s1, 5), 7), 9) >>> 0;
