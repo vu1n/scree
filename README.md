@@ -4,7 +4,8 @@ Property-based testing for TypeScript, built for coding agents. Agents write the
 shrinkers and mutators, and scree verifies them. Every failure replays exactly from its seed, and
 coverage measured per test case shows the agent where to aim the next generator.
 
-The work is in progress: the engine and per-case coverage under `bun test` have landed.
+The work is in progress: the engine, search and per-case coverage under bun, Node and vitest have
+landed.
 
 ## A property
 
@@ -125,6 +126,19 @@ Inside a test, `measure(run)` runs one case with fresh counters and returns the 
 with its file, line and label (`grade: if, then`). `SCREE_HTML` writes the instrumented sources as
 one page, worst-covered file first, with each unreached line marked and its labels on hover.
 Instrumenting adds no line breaks, so stack traces keep their line numbers.
+
+Under Node, `node --import scree/node` does the same with the same variables. For vitest, add the
+Vite plugin; each instrumented module registers its sites in the worker that runs it, so `check`
+there searches by coverage too:
+
+```ts
+import { scree } from "scree/vite";
+
+export default { plugins: [scree({ include: /\/src\/.*\.ts$/ })] };
+```
+
+Node won't strip types from files under `node_modules`, so until scree ships built JavaScript the
+Node host runs only from a checkout of scree.
 
 ## License
 

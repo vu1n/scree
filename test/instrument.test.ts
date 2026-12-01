@@ -33,15 +33,15 @@ const dir = mkdtempSync(join(tmpdir(), "scree-"));
 let loaded = 0;
 const load = async (code: string): Promise<F> => {
   const path = join(dir, `p${++loaded}.ts`);
-  writeFileSync(path, `export ${code}`);
+  writeFileSync(path, code);
   return ((await import(path)) as { f: F }).f;
 };
 
 describe("instrument", () => {
   it("keeps what every program returns", async () => {
     for (const program of PROGRAMS) {
-      const original = await load(program);
-      const instrumented = await load(instrument(program, "p.ts", 0).code);
+      const original = await load(`export ${program}`);
+      const instrumented = await load(instrument(`export ${program}`, "p.ts", 0).code);
       await check(
         `instrumenting keeps the result of ${program}`,
         gens.tuple(gens.integer(-9, 9), gens.integer(-9, 9)),
@@ -68,14 +68,14 @@ describe("instrument", () => {
 
   it("counts the arm each call takes", async () => {
     const { code, sites } = instrument(
-      "function f(x, y) { if (x > y) return x; return y; }",
+      "export function f(x, y) { if (x > y) return x; return y; }",
       "p.ts",
-      0,
+      900_000,
     );
     const f = await load(code);
     f(2, 1);
     const counters = globalThis.__scree!;
-    const count = (label: string) => counters[sites.findIndex((s) => s.label === label)];
+    const count = (label: string) => counters[900_000 + sites.findIndex((s) => s.label === label)];
     expect(count("f: if, then")).toBe(1);
     expect(count("f: if, no else")).toBe(0);
     f(1, 2);
@@ -86,6 +86,18 @@ describe("instrument", () => {
   it("starts numbering at the base it is given", () => {
     const { code } = instrument("const g = () => 1;", "p.ts", 40);
     expect(code).toContain("globalThis.__scree[40]++");
+  });
+
+  it("registers its own sites when it runs, after any shebang, on the same lines", async () => {
+    const source = "#!/usr/bin/env node\nexport const h = (x) => (x ? 1 : 2);\n";
+    const { code } = instrument(source, "/tmp/h.ts", 800_000);
+    expect(code.split("\n")).toHaveLength(source.split("\n").length);
+    expect(code.startsWith("#!/usr/bin/env node\n((s, b, f, t) =>")).toBe(true);
+    const path = join(dir, "h.ts");
+    writeFileSync(path, code);
+    await import(path);
+    expect(globalThis.__screeState!.sites[800_000]).toMatchObject({ file: "/tmp/h.ts", line: 2 });
+    expect(globalThis.__screeState!.hosted).toBeUndefined();
   });
 
   it("refuses a file it cannot parse", () => {

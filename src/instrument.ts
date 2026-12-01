@@ -31,9 +31,21 @@ const isNode = (value: unknown): value is Node =>
 // its temporal dead zone.
 const COUNTER = "globalThis.__scree";
 
+// The process-wide state, made by whichever runs first: scree's own coverage module or an
+// instrumented module's header.
+export const CAPACITY = 1 << 20;
+const STATE = `(globalThis.__screeState ??= { counters: new Uint32Array(${CAPACITY}), reached: new Uint8Array(${CAPACITY}), sites: [] })`;
+
 // Inserts a counter at every function entry and every branch arm, without adding a line break,
 // so stack traces keep the original line numbers. `base` is the counter index of the first site.
-export function instrument(source: string, file: string, base: number): Instrumented {
+export function instrument(
+  source: string,
+  file: string,
+  base: number,
+  // Whether a host instrumented this file: running it then turns coverage-guided search on in that
+  // process. A file instrumented by hand, as in a test, counts without changing any search.
+  hosted = false,
+): Instrumented {
   const parsed = parseSync(file, source);
   if (parsed.errors.length > 0) {
     const first = parsed.errors[0];
@@ -132,6 +144,17 @@ export function instrument(source: string, file: string, base: number): Instrume
     }
   };
   visit(parsed.program as unknown as Node, "<module>");
+  // The module registers its own sites when it runs, so the process that runs it can name what it
+  // counted even when another process (Vite's server, Node's hooks thread) instrumented it.
+  const table = JSON.stringify(sites.map((one) => [one.line, one.column, one.kind, one.label]));
+  const header =
+    `((s, b, f, t) => { for (let i = 0; i < t.length; i++) s.sites[b + i] = ` +
+    `{ file: f, line: t[i][0], column: t[i][1], kind: t[i][2], label: t[i][3] }; ` +
+    `globalThis.__scree = s.counters;${hosted ? " s.hosted = true;" : ""} })(${STATE}, ${base}, ${JSON.stringify(file)}, ${table});`;
+  // After a shebang line, which must stay first; the header adds no line break either way.
+  const shebang = source.startsWith("#!");
+  if (shebang && !source.includes("\n")) return { code: out.toString(), sites };
+  out.prependLeft(shebang ? source.indexOf("\n") + 1 : 0, header);
   return { code: out.toString(), sites };
 }
 

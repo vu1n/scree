@@ -22,6 +22,9 @@ each, and the code is the authority on what it does.
 - `src/coverage.ts`: the process-wide counters, `measure()` for one case, `report()` and `html()`.
 - `src/html.ts`: renders coverage as one static page of the instrumented sources.
 - `src/bun.ts`: the `bun test` preload that instruments files as they load.
+- `src/node.ts` (`scree/node`): the same for Node, as an in-thread `registerHooks` load hook.
+- `src/vite.ts` (`scree/vite`): a Vite plugin that instruments in Vite's process; each module
+  registers its own sites in the vitest worker that runs it.
 - `src/index.ts`: the public entrypoint. Anything not exported there is internal.
 - `test/`: what `bun test` runs. `fixtures/`: code that tests load in a child process under the
   preload, so it is never run directly.
