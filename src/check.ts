@@ -224,8 +224,11 @@ export async function explore<A>(
     if (covered) {
       const measured = await measure(() => runCase(property, value));
       outcome = measured.value;
+      // New to this run, not to the process: an earlier property reaching a site doesn't make
+      // this one's input that reaches it any less of a find.
+      const before = hits.size;
       for (const index of measured.hit) hits.add(index);
-      if (outcome.kind === "passed" && measured.novel.length > 0) {
+      if (outcome.kind === "passed" && hits.size > before) {
         discoveries.push({ path, value });
         if (discoveries.length > settings.poolSize * 4) discoveries.shift();
         discovered++;

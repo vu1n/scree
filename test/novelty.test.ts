@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 const root = join(import.meta.dir, "..");
 
-it("finds by mutating inputs that reached new branches what random draws never reach", async () => {
+it("finds by mutating inputs that reached new branches what random draws never reach, in every run", async () => {
   const child = Bun.spawn(
     [process.execPath, "test", "--preload", "./src/bun.ts", "./fixtures/maze.test.ts"],
     {
@@ -15,7 +15,7 @@ it("finds by mutating inputs that reached new branches what random draws never r
   );
   const [code, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]);
   expect(code).toBe(0);
-  const [random, novelty] = JSON.parse(/^MAZE (.*)$/m.exec(stdout)![1]!) as Array<{
+  const [random, novelty, again] = JSON.parse(/^MAZE (.*)$/m.exec(stdout)![1]!) as Array<{
     status: string;
     tests: number;
     found?: string;
@@ -26,4 +26,6 @@ it("finds by mutating inputs that reached new branches what random draws never r
   expect(novelty).toMatchObject({ status: "failed", found: "maze" });
   expect(novelty!.tests).toBeLessThan(3000);
   expect(novelty!.coverage).toMatchObject({ sites: 9, reached: 9, discoveries: 4 });
+  expect(again).toMatchObject({ status: "failed", found: "maze" });
+  expect(again!.coverage).toMatchObject({ reached: 9, discoveries: 4 });
 });
