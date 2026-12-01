@@ -177,12 +177,12 @@ export function array<A>(item: Gen<A>, length: Length = {}): Gen<Array<A>> {
       }
       for (const chunk of chunks) {
         for (let start = 0; start + chunk <= n; start += chunk) {
-          yield values.toSpliced(start, chunk);
+          yield spliced(values, start, chunk);
         }
       }
       for (let i = 0; i < n; i++) {
         for (const smaller of item.shrink(values[i] as A)) {
-          yield values.with(i, smaller);
+          yield replaced(values, i, smaller);
         }
       }
     },
@@ -190,11 +190,11 @@ export function array<A>(item: Gen<A>, length: Length = {}): Gen<Array<A>> {
       const n = values.length;
       const i = n === 0 ? 0 : source.int(0, n - 1);
       const choice = source.int(0, 3);
-      if (choice === 0 && n > min) return values.toSpliced(i, 1);
-      if (choice === 1 && n < max) return values.toSpliced(i, 0, item.draw(source, size));
+      if (choice === 0 && n > min) return spliced(values, i, 1);
+      if (choice === 1 && n < max) return spliced(values, i, 0, item.draw(source, size));
       if (n === 0) return values;
-      if (choice === 2) return values.with(i, item.draw(source, size));
-      return values.with(i, item.mutate(values[i] as A, source, size));
+      if (choice === 2) return replaced(values, i, item.draw(source, size));
+      return replaced(values, i, item.mutate(values[i] as A, source, size));
     },
     contains: (value): value is Array<A> =>
       Array.isArray(value) &&
@@ -264,13 +264,13 @@ export function tuple<const T extends ReadonlyArray<Gen<unknown>>>(...members: T
     *shrink(values) {
       for (let i = 0; i < members.length; i++) {
         for (const smaller of members[i]!.shrink(values[i]))
-          yield values.with(i, smaller) as Values<T>;
+          yield replaced(values, i, smaller) as Values<T>;
       }
     },
     mutate: (values, source, size) => {
       if (members.length === 0) return values;
       const i = source.int(0, members.length - 1);
-      return values.with(i, members[i]!.mutate(values[i], source, size)) as Values<T>;
+      return replaced(values, i, members[i]!.mutate(values[i], source, size)) as Values<T>;
     },
     contains: (value): value is Values<T> =>
       Array.isArray(value) &&
@@ -362,4 +362,16 @@ export function equal(a: unknown, b: unknown): boolean {
       Object.hasOwn(b, key) &&
       equal((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]),
   );
+}
+
+// Copies, not Array.prototype.toSpliced/with: scree ships its source, which consumers typecheck under
+// their own lib, so it keeps to ES2022.
+function spliced<A>(values: ReadonlyArray<A>, start: number, count: number, ...items: A[]): A[] {
+  return [...values.slice(0, start), ...items, ...values.slice(start + count)];
+}
+
+function replaced<A>(values: ReadonlyArray<A>, index: number, value: A): A[] {
+  const copy = [...values];
+  copy[index] = value;
+  return copy;
 }
