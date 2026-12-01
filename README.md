@@ -112,7 +112,7 @@ dropped.
 Preload scree and name the files to instrument with a regular expression over their absolute paths:
 
 ```sh
-SCREE_INCLUDE='/src/.*\.ts$' SCREE_REPORT=coverage.json bun test --preload scree/bun
+SCREE_INCLUDE='/src/.*\.ts$' SCREE_REPORT=coverage.json SCREE_HTML=coverage.html bun test --preload scree/bun
 ```
 
 Under the preload, `check` also keeps every input that reached a site no earlier case did and
@@ -122,8 +122,9 @@ entry. The report says how far it got (`coverage: reached 9 of 9 sites; 4 cases 
 
 Inside a test, `measure(run)` runs one case with fresh counters and returns the sites it reached
 (`hit`) and the ones no earlier case reached (`novel`). `report()` lists every site never reached,
-with its file, line and label (`grade: if, then`). Instrumenting adds no line breaks, so stack
-traces keep their line numbers.
+with its file, line and label (`grade: if, then`). `SCREE_HTML` writes the instrumented sources as
+one page, worst-covered file first, with each unreached line marked and its labels on hover.
+Instrumenting adds no line breaks, so stack traces keep their line numbers.
 
 ## License
 
