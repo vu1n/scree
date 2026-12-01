@@ -1,6 +1,8 @@
 import { gen, type Gen } from "./gen.ts";
 import type { Source } from "./source.ts";
 
+export { regex } from "./regex.ts";
+
 export function int(lo: number, hi: number): Gen<number> {
   if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi) || lo > hi) {
     throw new RangeError(`scree: int needs safe integers lo <= hi, got ${lo}, ${hi}`);
