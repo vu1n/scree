@@ -140,6 +140,18 @@ export default { plugins: [scree({ include: /\/src\/.*\.ts$/ })] };
 Node won't strip types from files under `node_modules`, so until scree ships built JavaScript the
 Node host runs only from a checkout of scree.
 
+## Hunting
+
+`scree guide` prints the playbook for an agent hunting bugs: the oracles, strongest first, the rules
+(never weaken a property, generators valid by construction, no fix without a failing test), the loop
+and the triage table. Two commands drive the loop from coverage reports:
+
+- `scree gaps run.json` lists the functions a run left least covered, with their unreached branches,
+  and each property's tests, discards and failures.
+- `scree gain baseline.json run.json` lists the branches the run reached that the baseline didn't,
+  and exits 0 only when it gained more than it lost. That makes it a reward for `pillbox dispatch`:
+  k workers each change a generator, and the one that reaches the most new code wins.
+
 ## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.

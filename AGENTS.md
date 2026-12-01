@@ -16,10 +16,13 @@ each, and the code is the authority on what it does.
   Effects.
 - `src/fast-check.ts` (`scree/fast-check`): a fast-check arbitrary as a scree generator.
 - `src/verify.ts`: checks a generator's hooks against each other; built-ins are tested with it.
-- `src/cli.ts`: `scree check`, which runs `verify` on every generator and Effect Schema that the
-  modules named in `scree.json` export.
+- `src/cli.ts`: the `scree` command. `check` runs `verify` on every generator and Effect Schema that
+  the modules named in `scree.json` export; `gaps` and `gain` read coverage reports; `guide` prints
+  `src/guide.md`.
+- `src/guide.md`: the playbook an agent hunting bugs with scree reads first.
 - `src/instrument.ts`: inserts a counter at every function entry and branch arm of one source file.
-- `src/coverage.ts`: the process-wide counters, `measure()` for one case, `report()` and `html()`.
+- `src/coverage.ts`: the process-wide counters, `measure()` for one case, the record of each
+  property's run, `report()` (the JSON `scree gaps` and `gain` read) and `html()`.
 - `src/html.ts`: renders coverage as one static page of the instrumented sources.
 - `src/bun.ts`: the `bun test` preload that instruments files as they load.
 - `src/node.ts` (`scree/node`): the same for Node, as an in-thread `registerHooks` load hook.

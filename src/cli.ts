@@ -1,24 +1,32 @@
 #!/usr/bin/env bun
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { ScreeFailure, show } from "./check.ts";
+import type { Report } from "./coverage.ts";
 import type { SchemaOptions } from "./effect.ts";
 import type { Gen } from "./gen.ts";
+import type { Site } from "./instrument.ts";
 import { verify } from "./verify.ts";
 
-const USAGE = `usage: scree check [--json] [--config <file>]
+const USAGE = `usage: scree <command>
 
-Verifies every generator and every Effect Schema exported by the modules that scree.json names:
-drawn values, shrink candidates and mutants stay in support, and shrinking ends.
+  scree guide                          the playbook for hunting bugs with scree; read it first
+  scree check [--json] [--config f]    verify every generator and Effect Schema scree.json names
+  scree gaps <report.json> [--top n]   the functions a run left least covered, and each property's
+                                       discards and failures
+  scree gain <baseline.json> <run.json> [--json]
+                                       branches the run reached that the baseline didn't; exits 0
+                                       only when it gained more than it lost
 
 scree.json: { "modules": ["src/schemas.ts"], "tests": 200, "maxSize": 30, "seed": 1,
               "overrides": "test/overrides.ts" }
 "overrides" names a module whose default export is fromSchema's options, { overrides, repairs },
-keyed by schema identifier.
+keyed by schema identifier. A report is what SCREE_REPORT names under a coverage host.
 
-Exits 0 when every subject holds, 1 when a law breaks, 2 when scree cannot draw for a subject.`;
+scree check exits 0 when every subject holds, 1 when a law breaks, 2 when scree cannot draw for a
+subject.`;
 
 interface Settings {
   readonly modules: ReadonlyArray<string>;
@@ -41,6 +49,12 @@ export interface Outcome {
 
 export async function main(argv: ReadonlyArray<string>): Promise<number> {
   const [command, ...flags] = argv;
+  if (command === "guide") {
+    process.stdout.write(readFileSync(new URL("guide.md", import.meta.url), "utf8"));
+    return 0;
+  }
+  if (command === "gaps") return gapsCommand(flags);
+  if (command === "gain") return gainCommand(flags);
   if (command !== "check") {
     process.stderr.write(`${USAGE}\n`);
     return command === undefined || command === "--help" ? 0 : 2;
@@ -120,6 +134,111 @@ async function verifyOne(subject: string, gen: Gen<unknown>, settings: Settings)
       counterexample: show(failure.counterexample),
     };
   }
+}
+
+function gapsCommand(flags: ReadonlyArray<string>): number {
+  const file = flags.find((flag, i) => !flag.startsWith("--") && flags[i - 1] !== "--top");
+  if (file === undefined) throw new Error("scree: gaps needs a report file; see scree --help");
+  const at = flags.indexOf("--top");
+  const top = at === -1 ? 20 : Number(flags[at + 1]);
+  if (!Number.isSafeInteger(top) || top < 1) {
+    throw new Error(`scree: --top must be a whole number above 0, got ${flags[at + 1]}`);
+  }
+  process.stdout.write(`${renderGaps(readReport(file), top)}\n`);
+  return 0;
+}
+
+export function renderGaps(report: Report, top: number): string {
+  const lines = [`${report.reached} of ${report.sites} sites reached`];
+  for (const run of report.properties) {
+    const reached = run.reached === undefined ? "" : `, reached ${run.reached}`;
+    lines.push(
+      `property "${run.name}": ${run.status}, ${run.tests} tests, ${run.discarded} discarded, ${run.mutants} mutants${reached}`,
+    );
+    for (const failure of run.failures) {
+      lines.push(`  ${failure.message.split("\n")[0]}`);
+      lines.push(`    counterexample ${failure.counterexample}; SCREE_REPLAY=${failure.replay}`);
+    }
+  }
+  const open = report.functions.filter((gap) => gap.unreached.length > 0);
+  lines.push(
+    `${open.length} functions with unreached sites${open.length > top ? `, top ${top}` : ""}:`,
+  );
+  for (const gap of open.slice(0, top)) {
+    lines.push(
+      `  ${relative(process.cwd(), gap.file)} ${gap.function}: ${gap.reached} of ${gap.sites}`,
+    );
+    for (const site of gap.unreached) lines.push(`    line ${site.line}: ${site.label}`);
+  }
+  return lines.join("\n");
+}
+
+export interface Gain {
+  readonly gained: ReadonlyArray<Site>;
+  readonly lost: ReadonlyArray<Site>;
+  readonly failures: number;
+}
+
+// Sites are matched by file, position and label, since their indices differ between processes. A
+// site counts only in files both reports instrumented.
+export function gain(baseline: Report, run: Report): Gain {
+  const key = (site: Site) => `${site.file}:${site.line}:${site.column}:${site.label}`;
+  const files = (report: Report) => new Set(report.functions.map((gap) => gap.file));
+  const missedBefore = new Set(baseline.unreached.map(key));
+  const missedAfter = new Set(run.unreached.map(key));
+  const before = files(baseline);
+  const after = files(run);
+  const order = (a: Site, b: Site) =>
+    a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column;
+  return {
+    gained: [
+      ...baseline.unreached.filter((site) => after.has(site.file) && !missedAfter.has(key(site))),
+    ].sort(order),
+    lost: [
+      ...run.unreached.filter((site) => before.has(site.file) && !missedBefore.has(key(site))),
+    ].sort(order),
+    failures: run.properties.reduce((sum, one) => sum + one.failures.length, 0),
+  };
+}
+
+function gainCommand(flags: ReadonlyArray<string>): number {
+  const files = flags.filter((flag) => !flag.startsWith("--"));
+  if (files.length !== 2) {
+    throw new Error("scree: gain needs a baseline report and a run report; see scree --help");
+  }
+  const result = gain(readReport(files[0]!), readReport(files[1]!));
+  if (flags.includes("--json")) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else {
+    const lines = [
+      `scree gain: ${result.gained.length} sites newly reached, ${result.lost.length} lost, ${result.failures} failures to triage`,
+    ];
+    for (const site of result.gained)
+      lines.push(`  + ${relative(process.cwd(), site.file)}:${site.line} ${site.label}`);
+    for (const site of result.lost)
+      lines.push(`  - ${relative(process.cwd(), site.file)}:${site.line} ${site.label}`);
+    process.stdout.write(`${lines.join("\n")}\n`);
+  }
+  return result.gained.length > result.lost.length ? 0 : 1;
+}
+
+function readReport(file: string): Report {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(resolve(file), "utf8"));
+  } catch (error) {
+    throw new Error(`scree: cannot read the report ${file}`, { cause: error });
+  }
+  const report = raw as Partial<Report>;
+  if (
+    !Array.isArray(report.unreached) ||
+    !Array.isArray(report.functions) ||
+    !Array.isArray(report.properties)
+  ) {
+    throw new Error(
+      `scree: ${file} is not a scree report; SCREE_REPORT writes one under a coverage host`,
+    );
+  }
+  return report as Report;
 }
 
 function render(outcomes: ReadonlyArray<Outcome>): string {
