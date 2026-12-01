@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { Report } from "../src/index.ts";
+import type { CoverageReport as Report } from "../src/index.ts";
 
 const root = join(import.meta.dir, "..");
 
