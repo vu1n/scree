@@ -33,6 +33,8 @@ export function instrumentFile(file: string, source: string): string {
 
 export const active = (): boolean => state.sites.length > 0;
 
+export const sites = (): number => state.sites.length;
+
 export interface Case<A> {
   readonly value: A;
   readonly hit: ReadonlyArray<number>;

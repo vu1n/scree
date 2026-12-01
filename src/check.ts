@@ -4,6 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 
+import { active, measure, sites } from "./coverage.ts";
 import type { Gen } from "./gen.ts";
 import { randomSeed, Source } from "./source.ts";
 
@@ -29,6 +30,9 @@ export interface Config {
   readonly replay?: string;
   // Inputs kept to mutate once a property calls target(); 0 turns search off.
   readonly poolSize?: number;
+  // Under an instrumenting host (scree/bun), keep and mutate inputs that reach code no earlier
+  // case did. On by default whenever the host is active.
+  readonly coverage?: boolean;
 }
 
 export interface Failure<A> {
@@ -61,6 +65,10 @@ export interface Report<A> {
   readonly target:
     { readonly score: number; readonly replay: string; readonly value: A } | undefined;
   readonly mutants: number;
+  // Sites this run's cases reached, and how many cases reached one no earlier case had, when an
+  // instrumenting host is active.
+  readonly coverage:
+    { readonly sites: number; readonly reached: number; readonly discoveries: number } | undefined;
 }
 
 export class ScreeFailure extends Error {
@@ -143,6 +151,9 @@ export async function explore<A>(
 
   let best: Report<A>["target"];
   let mutants = 0;
+  let discovered = 0;
+  const covered = settings.coverage && active();
+  const hits = new Set<number>();
 
   const fail = async (at: Case, outcome: Failed, remembered: boolean) => {
     const iteration = at.path.at(-1)!;
@@ -187,6 +198,8 @@ export async function explore<A>(
 
   const pool: Array<{ readonly path: ReadonlyArray<number>; readonly value: A; score: number }> =
     [];
+  // Inputs that reached new code, oldest dropped first; each stays a parent whatever it scored.
+  const discoveries: Array<{ readonly path: ReadonlyArray<number>; readonly value: A }> = [];
   // Choosing between a fresh draw and a mutant uses a source of its own, so each case's value
   // still comes only from Source.of(seed, iteration) and replays from its path alone.
   const choices = Source.of(seed ^ 0x6d757461, 0);
@@ -194,12 +207,30 @@ export async function explore<A>(
     if (settings.budgetMs !== undefined && performance.now() - started > settings.budgetMs) break;
     const size = Math.min(iteration, settings.maxSize);
     const source = Source.of(seed, iteration);
-    const parent = pool.length > 0 && choices.bool() ? choices.pick(pool) : undefined;
+    const parents = discoveries.length === 0 ? pool : [...pool, ...discoveries];
+    // Half the cases mutate. The newest discovery gets half of those: it sits on the frontier of
+    // what has been reached, where one more step is most likely to reach something new.
+    const parent =
+      parents.length === 0 || choices.bool()
+        ? undefined
+        : discoveries.length > 0 && choices.bool()
+          ? discoveries.at(-1)
+          : choices.pick(parents);
     const path = parent === undefined ? [iteration] : [...parent.path, iteration];
     const value =
       parent === undefined ? gen.draw(source, size) : gen.mutate(parent.value, source, size);
     if (parent !== undefined) mutants++;
-    const outcome = await runCase(property, value);
+    let outcome: Outcome;
+    if (covered) {
+      const measured = await measure(() => runCase(property, value));
+      outcome = measured.value;
+      for (const index of measured.hit) hits.add(index);
+      if (outcome.kind === "passed" && measured.novel.length > 0) {
+        discoveries.push({ path, value });
+        if (discoveries.length > settings.poolSize * 4) discoveries.shift();
+        discovered++;
+      }
+    } else outcome = await runCase(property, value);
     if (outcome.kind === "passed") {
       passed++;
       if (outcome.score !== undefined) {
@@ -230,6 +261,9 @@ export async function explore<A>(
       regressions,
       target: best,
       mutants,
+      coverage: covered
+        ? { sites: sites(), reached: hits.size, discoveries: discovered }
+        : undefined,
     };
   }
 }
@@ -368,6 +402,7 @@ interface Settings {
   readonly regressions: string | false;
   readonly replay: string | undefined;
   readonly poolSize: number;
+  readonly coverage: boolean;
 }
 
 // SCREE_* variables win over the code, so a run can be widened or replayed without an edit.
@@ -399,6 +434,7 @@ function resolve(config: Config): Settings {
           : (config.regressions ?? ".scree/regressions"),
     replay: env.SCREE_REPLAY || config.replay,
     poolSize: count("SCREE_POOL_SIZE", config.poolSize) ?? 16,
+    coverage: env.SCREE_COVERAGE === "off" ? false : (config.coverage ?? true),
   };
 }
 
@@ -494,6 +530,12 @@ export function format(report: Report<unknown>): string {
   lines.push(
     `  after ${report.tests} passing tests (${report.discarded} discarded${report.mutants > 0 ? `, ${report.mutants} mutants` : ""}) in ${report.ms} ms, seed ${report.seed}`,
   );
+  if (report.coverage !== undefined) {
+    const { sites, reached, discoveries } = report.coverage;
+    lines.push(
+      `  coverage: reached ${reached} of ${sites} sites; ${discoveries} cases reached new ones`,
+    );
+  }
   if (report.target !== undefined) {
     lines.push(`  best target: ${report.target.score} at SCREE_REPLAY=${report.target.replay}`);
   }
