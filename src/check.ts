@@ -4,7 +4,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 
-import { active, measure, sites } from "./coverage.ts";
+import { active, measure, record, sites } from "./coverage.ts";
 import type { Gen } from "./gen.ts";
 import { randomSeed, Source } from "./source.ts";
 
@@ -253,7 +253,7 @@ export async function explore<A>(
   return finish("passed");
 
   function finish(status: "passed" | "gave up"): Report<A> {
-    return {
+    const report: Report<A> = {
       name,
       status: failures.length > 0 ? "failed" : status,
       seed,
@@ -268,6 +268,22 @@ export async function explore<A>(
         ? { sites: sites(), reached: hits.size, discoveries: discovered }
         : undefined,
     };
+    record({
+      name,
+      status: report.status,
+      seed,
+      tests: passed,
+      discarded,
+      mutants,
+      ms: report.ms,
+      reached: report.coverage?.reached,
+      failures: failures.map((one) => ({
+        message: one.message,
+        replay: one.replay,
+        counterexample: show(one.counterexample),
+      })),
+    });
+    return report;
   }
 }
 
