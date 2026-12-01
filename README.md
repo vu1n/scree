@@ -44,6 +44,23 @@ scree: all below 50: FAILED, 1 distinct failure
 - **Failures are told apart by where they were thrown**, or by `signature("name")` inside the
   property. `assume(condition)` discards a case.
 
+## Search
+
+A property that calls `target(score)` turns on search. scree keeps the 16 best-scoring inputs
+(`poolSize`) and spends half its cases mutating them, so it climbs toward inputs that random draws
+rarely reach. A mutant replays from its lineage, `SCREE_REPLAY=seed:i/j/k`: a draw at iteration `i`,
+then one mutation each at `j` and `k`, from their own sources.
+
+```ts
+await check("ten ascending", gens.array(gens.int(0, 1000)), (xs) => {
+  target(sortedPrefix(xs));
+  return sortedPrefix(xs) < 10;
+});
+```
+
+With search off (`poolSize: 0`), seed 1 never gets past a sorted prefix of 8 in 2000 cases. With
+search on, it reaches 10 by case 1236.
+
 ## Effect and fast-check
 
 `scree/effect` derives a generator from an Effect Schema. Its support predicate is `Schema.is`, so

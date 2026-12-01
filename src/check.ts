@@ -25,8 +25,10 @@ export interface Config {
   readonly budgetMs?: number;
   // Where failures are remembered, or false for nowhere.
   readonly regressions?: string | false;
-  // "seed:iteration": run only that case.
+  // "seed:iteration", or "seed:i/j/k" for a mutant: run only that case.
   readonly replay?: string;
+  // Inputs kept to mutate once a property calls target(); 0 turns search off.
+  readonly poolSize?: number;
 }
 
 export interface Failure<A> {
@@ -55,6 +57,10 @@ export interface Report<A> {
     readonly failing: number;
     readonly stale: number;
   };
+  // The highest score a passing case reached through target(), when the property called it.
+  readonly target:
+    { readonly score: number; readonly replay: string; readonly value: A } | undefined;
+  readonly mutants: number;
 }
 
 export class ScreeFailure extends Error {
@@ -72,7 +78,12 @@ class Discard extends Error {
   }
 }
 
-const scope = new AsyncLocalStorage<{ signature?: string }>();
+interface Store {
+  signature?: string;
+  score?: number;
+}
+
+const scope = new AsyncLocalStorage<Store>();
 
 // Skips the current case: it counts as discarded, not passed.
 export function assume(condition: boolean): asserts condition {
@@ -85,6 +96,16 @@ export function signature(name: string): void {
   const store = scope.getStore();
   if (store === undefined) throw new Error("scree: signature() called outside a property");
   store.signature = name;
+}
+
+// Scores the current case, higher being better. Once a property scores its cases, scree keeps the
+// best inputs and spends half its cases on mutants of them, so the search climbs toward the score.
+export function target(score: number): void {
+  const store = scope.getStore();
+  if (store === undefined) throw new Error("scree: target() called outside a property");
+  if (!Number.isFinite(score))
+    throw new RangeError(`scree: target() needs a finite score, got ${score}`);
+  store.score = Math.max(store.score ?? Number.NEGATIVE_INFINITY, score);
 }
 
 // Runs the property, throws a ScreeFailure when it fails, and returns the report when it passes.
@@ -120,19 +141,19 @@ export async function explore<A>(
   let passed = 0;
   let discarded = 0;
 
-  const fail = async (
-    at: { seed: number; iteration: number; maxSize: number },
-    outcome: Failed,
-    remembered: boolean,
-  ) => {
-    const size = Math.min(at.iteration, at.maxSize);
-    const original = gen.draw(Source.of(at.seed, at.iteration), size);
+  let best: Report<A>["target"];
+  let mutants = 0;
+
+  const fail = async (at: Case, outcome: Failed, remembered: boolean) => {
+    const iteration = at.path.at(-1)!;
+    const size = Math.min(iteration, at.maxSize);
+    const original = materialize(gen, at);
     const shrunk = await shrink(gen, property, original, outcome, settings.maxShrinks);
     const failure: Failure<A> = {
       signature: outcome.signature,
       message: shrunk.outcome.message,
-      replay: `${at.seed}:${at.iteration}`,
-      iteration: at.iteration,
+      replay: replayOf(at),
+      iteration,
       size,
       original,
       counterexample: shrunk.value,
@@ -145,13 +166,9 @@ export async function explore<A>(
   };
 
   if (settings.replay !== undefined) {
-    const at = parseReplay(settings.replay);
-    const value = gen.draw(
-      Source.of(at.seed, at.iteration),
-      Math.min(at.iteration, settings.maxSize),
-    );
-    const outcome = await runCase(property, value);
-    if (outcome.kind === "failed") await fail({ ...at, maxSize: settings.maxSize }, outcome, true);
+    const at = { ...parseReplay(settings.replay), maxSize: settings.maxSize };
+    const outcome = await runCase(property, materialize(gen, at));
+    if (outcome.kind === "failed") await fail(at, outcome, true);
     return finish("passed");
   }
 
@@ -160,8 +177,7 @@ export async function explore<A>(
       regressions.replayed++;
       if (entry.fingerprint !== fingerprint) regressions.stale++;
       const at = { ...parseReplay(entry.replay), maxSize: entry.maxSize };
-      const value = gen.draw(Source.of(at.seed, at.iteration), Math.min(at.iteration, at.maxSize));
-      const outcome = await runCase(property, value);
+      const outcome = await runCase(property, materialize(gen, at));
       if (outcome.kind !== "failed") continue;
       regressions.failing++;
       if (!seen.has(outcome.signature)) await fail(at, outcome, true);
@@ -169,17 +185,34 @@ export async function explore<A>(
     }
   }
 
+  const pool: Array<{ readonly path: ReadonlyArray<number>; readonly value: A; score: number }> =
+    [];
+  // Choosing between a fresh draw and a mutant uses a source of its own, so each case's value
+  // still comes only from Source.of(seed, iteration) and replays from its path alone.
+  const choices = Source.of(seed ^ 0x6d757461, 0);
   for (let iteration = 0; passed < settings.tests; iteration++) {
     if (settings.budgetMs !== undefined && performance.now() - started > settings.budgetMs) break;
     const size = Math.min(iteration, settings.maxSize);
-    const value = gen.draw(Source.of(seed, iteration), size);
+    const source = Source.of(seed, iteration);
+    const parent = pool.length > 0 && choices.bool() ? choices.pick(pool) : undefined;
+    const path = parent === undefined ? [iteration] : [...parent.path, iteration];
+    const value =
+      parent === undefined ? gen.draw(source, size) : gen.mutate(parent.value, source, size);
+    if (parent !== undefined) mutants++;
     const outcome = await runCase(property, value);
-    if (outcome.kind === "passed") passed++;
-    else if (outcome.kind === "discarded") {
+    if (outcome.kind === "passed") {
+      passed++;
+      if (outcome.score !== undefined) {
+        if (best === undefined || outcome.score > best.score) {
+          best = { score: outcome.score, replay: replayOf({ seed, path }), value };
+        }
+        keep(pool, { path, value, score: outcome.score }, settings.poolSize);
+      }
+    } else if (outcome.kind === "discarded") {
       discarded++;
       if (discarded > settings.tests * settings.maxDiscardRatio) return finish("gave up");
     } else if (!seen.has(outcome.signature)) {
-      await fail({ seed, iteration, maxSize: settings.maxSize }, outcome, false);
+      await fail({ seed, path, maxSize: settings.maxSize }, outcome, false);
       if (failures.length >= settings.failures) break;
     }
   }
@@ -195,11 +228,53 @@ export async function explore<A>(
       ms: Math.round(performance.now() - started),
       failures,
       regressions,
+      target: best,
+      mutants,
     };
   }
 }
 
-type Outcome = { readonly kind: "passed" } | { readonly kind: "discarded" } | Failed;
+// A case is the seed plus its lineage: a fresh draw at the first iteration, then one mutation per
+// later iteration, each from that iteration's own source.
+interface Case {
+  readonly seed: number;
+  readonly path: ReadonlyArray<number>;
+  readonly maxSize: number;
+}
+
+function materialize<A>(gen: Gen<A>, at: Case): A {
+  const [first, ...rest] = at.path;
+  let value = gen.draw(Source.of(at.seed, first!), Math.min(first!, at.maxSize));
+  for (const iteration of rest) {
+    value = gen.mutate(value, Source.of(at.seed, iteration), Math.min(iteration, at.maxSize));
+  }
+  return value;
+}
+
+function replayOf(at: { readonly seed: number; readonly path: ReadonlyArray<number> }): string {
+  return `${at.seed}:${at.path.join("/")}`;
+}
+
+// The pool holds the highest-scoring inputs; a newcomer replaces the lowest only by beating it.
+function keep<A>(
+  pool: Array<{ readonly path: ReadonlyArray<number>; readonly value: A; score: number }>,
+  entry: { readonly path: ReadonlyArray<number>; readonly value: A; score: number },
+  capacity: number,
+): void {
+  if (capacity === 0) return;
+  if (pool.length < capacity) {
+    pool.push(entry);
+    return;
+  }
+  let lowest = 0;
+  for (let i = 1; i < pool.length; i++) if (pool[i]!.score < pool[lowest]!.score) lowest = i;
+  if (entry.score > pool[lowest]!.score) pool[lowest] = entry;
+}
+
+type Outcome =
+  | { readonly kind: "passed"; readonly score: number | undefined }
+  | { readonly kind: "discarded" }
+  | Failed;
 interface Failed {
   readonly kind: "failed";
   readonly signature: string;
@@ -207,7 +282,7 @@ interface Failed {
 }
 
 async function runCase<A>(property: Property<A>, value: A): Promise<Outcome> {
-  const store: { signature?: string } = {};
+  const store: Store = {};
   try {
     const result = await scope.run(store, () => property(value));
     if (result === false) {
@@ -217,7 +292,7 @@ async function runCase<A>(property: Property<A>, value: A): Promise<Outcome> {
         message: "returned false",
       };
     }
-    return { kind: "passed" };
+    return { kind: "passed", score: store.score };
   } catch (error) {
     if (error instanceof Discard) return { kind: "discarded" };
     return {
@@ -292,6 +367,7 @@ interface Settings {
   readonly budgetMs: number | undefined;
   readonly regressions: string | false;
   readonly replay: string | undefined;
+  readonly poolSize: number;
 }
 
 // SCREE_* variables win over the code, so a run can be widened or replayed without an edit.
@@ -322,14 +398,18 @@ function resolve(config: Config): Settings {
           ? regressions
           : (config.regressions ?? ".scree/regressions"),
     replay: env.SCREE_REPLAY || config.replay,
+    poolSize: count("SCREE_POOL_SIZE", config.poolSize) ?? 16,
   };
 }
 
-function parseReplay(text: string): { seed: number; iteration: number } {
-  const match = /^(\d+):(\d+)$/.exec(text.trim());
-  if (match === null)
-    throw new Error(`scree: a replay is "seed:iteration", got ${JSON.stringify(text)}`);
-  return { seed: Number(match[1]), iteration: Number(match[2]) };
+function parseReplay(text: string): { seed: number; path: ReadonlyArray<number> } {
+  const match = /^(\d+):(\d+(?:\/\d+)*)$/.exec(text.trim());
+  if (match === null) {
+    throw new Error(
+      `scree: a replay is "seed:iteration" or "seed:i/j/k", got ${JSON.stringify(text)}`,
+    );
+  }
+  return { seed: Number(match[1]), path: match[2]!.split("/").map(Number) };
 }
 
 interface Entry {
@@ -412,8 +492,11 @@ export function format(report: Report<unknown>): string {
     );
   }
   lines.push(
-    `  after ${report.tests} passing tests (${report.discarded} discarded) in ${report.ms} ms, seed ${report.seed}`,
+    `  after ${report.tests} passing tests (${report.discarded} discarded${report.mutants > 0 ? `, ${report.mutants} mutants` : ""}) in ${report.ms} ms, seed ${report.seed}`,
   );
+  if (report.target !== undefined) {
+    lines.push(`  best target: ${report.target.score} at SCREE_REPLAY=${report.target.replay}`);
+  }
   const { file, replayed, failing, stale } = report.regressions;
   if (replayed > 0) {
     lines.push(

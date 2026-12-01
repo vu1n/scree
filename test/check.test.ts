@@ -10,6 +10,7 @@ import {
   gens,
   ScreeFailure,
   signature,
+  target,
   type Config,
 } from "../src/index.ts";
 
@@ -192,5 +193,60 @@ describe("check", () => {
 
   it("refuses signature() outside a property", () => {
     expect(() => signature("x")).toThrow("scree: signature() called outside a property");
+  });
+});
+
+describe("target", () => {
+  const sortedPrefix = (xs: ReadonlyArray<number>): number => {
+    let n = Math.min(xs.length, 1);
+    while (n < xs.length && xs[n - 1]! < xs[n]!) n++;
+    return n;
+  };
+  const ascending = gens.array(gens.int(0, 1000), { max: 30 });
+  const climb = (xs: ReadonlyArray<number>) => {
+    target(sortedPrefix(xs));
+    return sortedPrefix(xs) < 10;
+  };
+
+  it("climbs a score by mutating the best inputs, where random draws stall", async () => {
+    const random = await explore("ten ascending", ascending, climb, {
+      ...quiet,
+      seed: 1,
+      tests: 2000,
+      poolSize: 0,
+    });
+    expect(random).toMatchObject({ status: "passed", mutants: 0 });
+    expect(random.target!.score).toBeLessThan(9);
+
+    const search = await explore("ten ascending", ascending, climb, {
+      ...quiet,
+      seed: 1,
+      tests: 2000,
+    });
+    expect(search.status).toBe("failed");
+    expect(search.mutants).toBeGreaterThan(0);
+    expect(search.target!.score).toBe(9);
+    expect(search.failures[0]!.replay).toMatch(/^1:\d+(\/\d+)+$/);
+  });
+
+  it("replays a mutant from its lineage alone, to the same original and counterexample", async () => {
+    const first = await explore("ten ascending", ascending, climb, {
+      ...quiet,
+      seed: 1,
+      tests: 2000,
+    });
+    const failure = first.failures[0]!;
+    const replayed = await explore("ten ascending", ascending, climb, {
+      regressions: false,
+      replay: failure.replay,
+    });
+    expect(replayed.failures[0]!.original).toEqual(failure.original);
+    expect(replayed.failures[0]!.counterexample).toEqual(failure.counterexample);
+  });
+
+  it("refuses target() outside a property, or with a score that is not finite", async () => {
+    expect(() => target(1)).toThrow("scree: target() called outside a property");
+    const report = await explore("nan", gens.int(0, 1), () => target(Number.NaN), quiet);
+    expect(report.failures[0]!.message).toContain("scree: target() needs a finite score, got NaN");
   });
 });

@@ -6,6 +6,7 @@ export {
   ScreeFailure,
   show,
   signature,
+  target,
   type Config,
   type Failure,
   type Property,
